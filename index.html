@@ -653,6 +653,13 @@ function vSettings(){const s=S.settings;const t=today();
     <button class="btn auto" data-act="gcalSyncAll">Wyślij przyszłe sesje</button><button class="btn auto" data-act="gcalPull">Pobierz z Kalendarza</button></div>
    <p class="hint">„Pobierz” dodaje sesje z wydarzeń, których tytuł zaczyna się od kodu pacjenta (np. „P-014 sesja”), i aktualizuje terminy przesunięte w Google.</p></div>
 
+  <div class="card"><h2>Agent Claude – statystyki gabinetu</h2>
+   <p class="small">Plik zawiera <b>wyłącznie liczby</b> (sesje, odwołania, nowi pacjenci, obłożenie, przychód). Bez kodów pacjentów, notatek i rozpoznań. Zapisz go w OneDrive: <b>Pulpit → Agent Claude → 11_Statystyki_gabinetu</b>.</p>
+   <div class="grid2"><div><label>Miesiąc</label><input type="month" value="${esc(V.agYm||today().slice(0,7))}" data-act-change="agym"></div>
+   <div><label>Godziny gabinetu w tygodniu</label><input type="number" min="1" max="60" value="${esc(s.agentHours||15)}" data-bind="s:agentHours"></div></div>
+   ${agentTable(agentStats(V.agYm||today().slice(0,7)))}
+   <div class="row" style="margin-top:10px"><button class="btn or auto" data-act="agentExport">Zapisz plik dla Agenta</button></div></div>
+
   <div class="card"><h2>Pisanie rysikiem</h2>
    <p class="small">Przy każdym polu notatki jest przycisk <b>Pisz</b> – otwiera duże pole u góry ekranu, a na dole pojawia się klawiatura. Aby pismo odręczne zamieniało się na druk po polsku: zainstaluj <b>Gboard</b>, w Gboard → Języki → Polski zaznacz <b>„Pismo odręczne”</b> i ustaw Gboard jako domyślną klawiaturę. W polu przełącz klawiaturę kulką na pismo odręczne. W ustawieniach Gboard wyłącz udostępnianie statystyk.</p></div>
 
@@ -664,8 +671,42 @@ function vSettings(){const s=S.settings;const t=today();
    ${toDestroy.length?`<p>Dokumentacja do zniszczenia (minął termin):</p>${toDestroy.map(x=>`<div class="todo"><span><b>${esc(x.p.code)}</b> – termin ${esc(fmtShort(x.r))}</span><button class="btn sm" data-act="openPatient" data-id="${x.p.id}">otwórz</button></div>`).join('')}<p class="hint">Przed usunięciem możesz wydrukować protokół zniszczenia z karty pacjenta.</p>`:'<p class="small">Brak dokumentacji po terminie przechowywania.</p>'}</div>
 
   <div class="card"><h2>Strefa ryzyka</h2><button class="btn danger" data-act="wipe">Usuń wszystkie dane z tego urządzenia</button></div>
-  <p class="small muted">Planer Gabinetu · dane: ${S.patients.length} pacjentów, ${S.sessions.length} sesji · szyfrowanie AES-GCM 256 · v1.0</p>`;
+  <p class="small muted">Planer Gabinetu · dane: ${S.patients.length} pacjentów, ${S.sessions.length} sesji · szyfrowanie AES-GCM 256 · v1.1</p>`;
 }
+
+/* ---------- Agent Claude: anonimowe statystyki miesięczne ---------- */
+function agentStats(ym){const[y,m]=ym.split('-').map(Number);const dim=new Date(y,m,0).getDate();
+  const ms=S.sessions.filter(s=>s.date.slice(0,7)===ym);const cnt=k=>ms.filter(s=>s.status===k).length;
+  const done=ms.filter(s=>s.status==='odbyta');const hrs=done.reduce((a,s)=>a+(Number(s.dur)||S.settings.dur||50),0)/60;
+  const cap=(Number(S.settings.agentHours)||15)*dim/7;
+  const nowi=S.patients.filter(p=>(p.start||'').slice(0,7)===ym).length;
+  const zak=S.patients.filter(p=>p.status==='zakonczony'&&(p.end||'').slice(0,7)===ym);
+  const krotkie=zak.filter(p=>S.sessions.filter(s=>s.patientId===p.id&&s.status==='odbyta').length<=2).length;
+  const odwP=cnt('odw-pacjent'),nb=cnt('nieobecnosc'),odwJa=cnt('odw-ja');
+  const pct=(a,b)=>b?Math.round(a*1000/b)/10:0;
+  const typy={};done.forEach(s=>{typy[s.type]=(typy[s.type]||0)+1});
+  return{miesiac:ym,wygenerowano:new Date().toISOString().slice(0,10),
+    sesje_zaplanowane_lacznie:ms.length,sesje_odbyte:done.length,odwolane_przez_pacjenta:odwP,odwolane_przeze_mnie:odwJa,nieobecnosci_bez_odwolania:nb,
+    procent_nieobecnosci_i_odwolan_pacjenta:pct(odwP+nb,ms.length),
+    godziny_odbytych_sesji:Math.round(hrs*10)/10,godziny_dostepne:Math.round(cap*10)/10,oblozenie_procent:pct(done.length,cap),
+    sesje_online:done.filter(s=>s.mode==='Online').length,sesje_stacjonarne:done.filter(s=>s.mode!=='Online').length,
+    pacjenci_obsluzeni:new Set(done.map(s=>s.patientId)).size,pacjenci_aktywni_teraz:S.patients.filter(p=>p.status==='aktywny').length,
+    nowi_pacjenci:nowi,zakonczeni_pacjenci:zak.length,zakonczeni_po_max_2_sesjach:krotkie,
+    przychod_z_odbytych_zl:done.reduce((a,s)=>a+(Number(s.fee)||0),0),
+    przychod_z_nieobecnosci_zl:ms.filter(s=>s.status==='nieobecnosc').reduce((a,s)=>a+(Number(s.fee)||0),0),
+    oplacone_zl:ms.filter(s=>s.paid).reduce((a,s)=>a+(Number(s.fee)||0),0),
+    sesje_wg_rodzaju:typy}}
+const AG_LAB=[['sesje_odbyte','Sesje odbyte'],['odwolane_przez_pacjenta','Odwołane przez pacjenta'],['nieobecnosci_bez_odwolania','Nieobecności bez odwołania'],['odwolane_przeze_mnie','Odwołane przeze mnie'],['procent_nieobecnosci_i_odwolan_pacjenta','% nieobecności i odwołań pacjenta'],['oblozenie_procent','Obłożenie terminów (%)'],['nowi_pacjenci','Nowi pacjenci'],['zakonczeni_pacjenci','Zakończeni pacjenci'],['zakonczeni_po_max_2_sesjach','Zakończeni po ≤ 2 sesjach'],['pacjenci_aktywni_teraz','Pacjenci aktywni (teraz)'],['sesje_online','Sesje online'],['przychod_z_odbytych_zl','Przychód z odbytych (zł)'],['przychod_z_nieobecnosci_zl','Opłaty za nieobecności (zł)']];
+function agentTable(a){return `<table class="agtab" style="width:100%;border-collapse:collapse;margin-top:10px;font-size:.95em">${AG_LAB.map(([k,l])=>`<tr><td style="padding:4px 6px;border-bottom:1px solid #e5ddd2">${l}</td><td style="padding:4px 6px;border-bottom:1px solid #e5ddd2;text-align:right"><b>${esc(String(a[k]))}</b></td></tr>`).join('')}</table>`}
+function agentMd(a){const L=[`# Statystyki gabinetu: ${MIES[Number(a.miesiac.slice(5))-1]} ${a.miesiac.slice(0,4)}`,'',`Wygenerowano z Planera Gabinetu: ${a.wygenerowano}. Plik zawiera wyłącznie liczby, bez danych pacjentów.`,'','| Wskaźnik | Wartość |','|---|---|'];
+  AG_LAB.forEach(([k,l])=>L.push(`| ${l} | ${a[k]} |`));L.push(`| Godziny odbytych / dostępnych | ${a.godziny_odbytych_sesji} / ${a.godziny_dostepne} |`);
+  const t=Object.entries(a.sesje_wg_rodzaju);if(t.length){L.push('','## Sesje wg rodzaju','');t.forEach(([k,v])=>L.push(`- ${k}: ${v}`))}
+  L.push('','```json',JSON.stringify(a,null,1),'```','');return L.join('\n')}
+async function agentExport(){const ym=V.agYm||today().slice(0,7);const a=agentStats(ym);
+  const name=`statystyki-gabinetu-${ym}.md`;const file=new File([agentMd(a)],name,{type:'text/markdown'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});toast('Wybierz OneDrive → Pulpit → Agent Claude');return}}catch(e){if(e.name==='AbortError')return}
+  const u=URL.createObjectURL(file);const x=document.createElement('a');x.href=u;x.download=name;document.body.appendChild(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
+  toast('Plik pobrany. Przenieś go do OneDrive → Pulpit → Agent Claude')}
 
 /* =====================================================================
    MODALE
@@ -1019,6 +1060,7 @@ const A={
   lockNow:()=>lockApp(),
   setTheme:e=>{S.settings.theme=e.dataset.t;save();render()},
   backupNow:()=>backupNow(),
+  agentExport:()=>agentExport(),
   restore:()=>restore(),
   restoreFromLock:()=>restore(),
   changePw:()=>changePw(),
@@ -1058,10 +1100,11 @@ document.addEventListener('input',e=>{const el=e.target;
   save()});
 document.addEventListener('change',e=>{const el=e.target;
   if(el.dataset.actChange==='pfilter'){V.pfilter=el.value;render();return}
+  if(el.dataset.actChange==='agym'){if(el.value)V.agYm=el.value;render();return}
   const b=el.dataset.bind;if(!b||!S)return;
   if(el.tagName==='SELECT'||el.type==='date')el.dispatchEvent(new Event('input',{bubbles:true}));
   if(b==='p:status'||b==='p:end'){const p=pat(V.pid);if(p&&p.status==='zakonczony'&&!p.end){p.end=today();save()}render()}
-  else if(b==='p:code'||b.startsWith('s:day'))render()});
+  else if(b==='p:code'||b.startsWith('s:day')||b==='s:agentHours')render()});
 addEventListener('afterprint',()=>{$('#print').innerHTML=''});
 
 /* =====================================================================
