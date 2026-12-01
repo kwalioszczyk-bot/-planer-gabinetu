@@ -173,6 +173,43 @@ hr.dash{border:0;border-top:1px dashed var(--line);margin:14px 0}
 .wcol .chip.task .tt{flex-basis:100%}
 .mcell .mini.t{border-left-color:var(--or);color:var(--accent)}
 .mcell .mini.t.done{text-decoration:line-through;opacity:.6}
+/* oś czasu (dzień i tydzień): bloki rozciągnięte na czas trwania, nakładające się obok siebie */
+.tlwrap{overflow-x:auto;margin:0 -4px;padding:0 4px 4px}
+.tl{display:grid;grid-template-columns:48px repeat(var(--cols),minmax(0,1fr));gap:0 6px;min-width:calc(48px + var(--cols)*var(--cw,0px))}
+.tl .hd{text-align:center;font-size:12px;letter-spacing:.08em;color:var(--muted);cursor:pointer;padding:4px 0 6px}
+.tl .hd b{display:block;font-weight:700;font-size:20px;color:var(--ink);letter-spacing:0;line-height:1.1}
+.tl .hd.today b{color:var(--or)}
+.tl .ad{min-height:4px;display:flex;flex-direction:column;gap:3px;padding-bottom:4px}
+.tl .adl{font-size:11px;color:var(--muted);align-self:center}
+.tl .hrs{position:relative}
+.tl .hrs div{height:var(--h);font-size:12.5px;line-height:1;color:var(--muted);padding-top:4px;border-top:1px solid transparent}
+.tl .col{position:relative;border-left:1px solid var(--line)}
+.tl .col.today{background:rgba(240,122,43,.05)}
+.tl .slot{height:var(--h);border-top:1px solid var(--line);cursor:pointer}
+.tl .slot:hover{background:var(--soft1)}
+.tl .slot.half{border-top-style:dashed;border-top-color:#E3E0E1}
+.tl .now{position:absolute;left:0;right:0;height:2px;background:var(--or);z-index:3;pointer-events:none}
+.tl .now::before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--or)}
+.ev{position:absolute;z-index:2;border:0;border-left:5px solid var(--c,var(--ink));border-radius:10px;background:#fff;box-shadow:0 4px 12px -8px rgba(0,0,0,.45);padding:3px 7px;text-align:left;cursor:pointer;overflow:hidden;font:400 13px/1.25 var(--sans);color:var(--ink);display:flex;gap:6px;align-items:flex-start}
+.ev:hover{z-index:4;box-shadow:0 8px 18px -8px rgba(0,0,0,.5)}
+.ev .in{min-width:0;flex:1}
+.ev .t1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .t2{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .code{font-weight:600;background:var(--desk);border-radius:999px;padding:0 7px}
+.ev.task{border-left-color:var(--or);background:#FFF8F2}
+.ev.task.done{opacity:.55}.ev.task.done .tt{text-decoration:line-through}
+.ev .tick{width:18px;height:18px;flex:0 0 18px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--or);margin-top:1px}
+.ev.task.done .tick,.chip.task.done .tick{background:var(--or) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat}
+.ev.odw,.ev.nb{opacity:.5}.ev.odw .code,.ev.nb .code{text-decoration:line-through}
+.ev .ico,.chip .ico{font-size:15px;line-height:1.2}
+.chip.task.allday{background:var(--soft3)}
+.icons{display:flex;flex-wrap:wrap;gap:6px}
+.icons label{margin:0;letter-spacing:0;text-transform:none;font-size:13px;color:var(--ink);font-weight:400}
+.icons input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.icons span{display:inline-flex;align-items:center;gap:5px;background:#fff;border-radius:999px;padding:5px 11px;cursor:pointer}
+.icons span i{font-style:normal;font-size:18px}
+.icons input:checked+span{background:var(--ink);color:#fff}
+.icons input:focus-visible+span{outline:3px solid var(--or)}
 .choice{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
 .choice button{border:0;border-radius:22px;background:#fff;padding:20px 16px;cursor:pointer;text-align:left;box-shadow:0 10px 24px -20px rgba(0,0,0,.35);font:inherit}
 .choice button:hover{background:var(--ink);color:#fff}
@@ -401,7 +438,8 @@ const itemsOn=d=>[...sessOn(d).map(x=>({k:'s',x})),...tasksOn(d).map(x=>({k:'t',
 const itemChip=(it,showDate)=>it.k==='s'?chip(it.x,showDate):taskChip(it.x,showDate);
 const sessOf=pid=>S.sessions.filter(s=>s.patientId===pid).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
 const day=d=>S.days[d]||(S.days[d]={prio:[],energy:0,reflection:'',gratitude:''});
-const isCancel=s=>s.status.startsWith('odw')||s.status==='nieobecnosc';
+const isCancel=s=>!!s.status&&(s.status.startsWith('odw')||s.status==='nieobecnosc');
+const isTask=x=>x&&typeof x.title==='string'&&!('patientId' in x);
 const stClass=s=>s.status==='odbyta'?'odbyta':s.status.startsWith('odw')?'odw':s.status==='nieobecnosc'?'nb':'';
 
 /* =====================================================================
@@ -470,15 +508,44 @@ function renderBanners(){
   const b=[];const lb=S.settings.lastBackup;
   const days=lb?Math.floor((Date.now()-new Date(lb))/864e5):null;
   if(days===null||days>=7)b.push(`<div class="banner"><b>Kopia zapasowa:</b> ${days===null?'jeszcze nie wykonano':'ostatnia '+days+' dni temu'}. Dane są tylko na tym urządzeniu. <button class="btn sm" data-act="backupNow">Zrób kopię teraz</button></div>`);
-  const dirty=S.sessions.filter(s=>s.gcalDirty).length;
+  const dirty=S.sessions.filter(s=>s.gcalDirty).length+(S.tasks||[]).filter(x=>x.gcalDirty).length;
   $('#syncInfo').innerHTML=S.settings.gcalClientId&&dirty?`<button class="btn sm bl" data-act="gcalSyncAll">Kalendarz Google: ${dirty} do wysłania</button>`:'';
   $('#banners').innerHTML=b.join('');
 }
 function chip(s,showDate){const p=pat(s.patientId);return `<button class="chip ${stClass(s)}" style="--c:${p?.color||'#999'}" data-act="openSession" data-id="${s.id}">
   <b>${showDate?esc(fmtShort(s.date))+' ':''}${esc(s.time)}</b><span class="code">${esc(p?.code||'?')}</span><span class="small">${esc(s.type)}${s.mode==='Online'?' · online':''}</span><span class="st">${esc(STATUS_TXT[s.status]||s.status)}</span></button>`}
 
-function taskChip(t,showDate){return `<button class="chip task ${t.done?'done':''}" data-act="openTask" data-id="${t.id}">
-  <span class="tick" data-act="taskToggle" data-id="${t.id}" role="checkbox" aria-checked="${t.done?'true':'false'}" aria-label="zrobione"></span><b>${showDate?esc(fmtShort(t.date))+' ':''}${esc(t.time)}</b><span class="tt">${esc(t.title)}</span><span class="st">zadanie</span></button>`}
+const TICONS=[['☕','przerwa / kawa'],['🍽️','obiad'],['🏝️','urlop'],['📃','dokument'],['📝','opinia / notatki'],['📞','telefon'],['✉️','mail'],['👥','spotkanie'],['🧠','superwizja'],['🎓','szkolenie'],['💻','online'],['🚗','dojazd'],['🧾','faktury / księgowość'],['🏥','lekarz'],['🛒','zakupy'],['🏃‍♀️','ruch / sport'],['📚','nauka'],['🎂','urodziny'],['🏠','dom / rodzina'],['⭐','ważne']];
+const TGUESS=[[/urlop|wakacj|wolne/i,'🏝️'],[/kaw|przerw/i,'☕'],[/obiad|lunch|jedzen/i,'🍽️'],[/opini|raport|notatk/i,'📝'],[/dokument|pism|wniosek|umow/i,'📃'],[/telefon|zadzwo/i,'📞'],[/mail|e-mail|napis/i,'✉️'],[/superwizj/i,'🧠'],[/szkoleni|warsztat|kurs|webinar/i,'🎓'],[/spotkani|zebrani|rada/i,'👥'],[/dojazd|wyjazd|podróż/i,'🚗'],[/faktur|księgow|ZUS|KRUS|podat/i,'🧾'],[/lekarz|wizyta u|badani/i,'🏥'],[/zakup/i,'🛒'],[/trening|siłown|spacer|basen|kajak/i,'🏃‍♀️'],[/urodzin|imienin/i,'🎂'],[/studi|nauk|egzamin|czyta/i,'📚']];
+const iconOf=t=>t.icon==='-'?'':(t.icon||(TGUESS.find(([r])=>r.test(t.title||''))||[])[1]||'');
+const tRange=t=>t.allDay?'cały dzień':`${t.time}–${addMin(t.date,t.time,t.dur||30).time}`;
+function taskChip(t,showDate){const ic=iconOf(t);return `<button class="chip task ${t.done?'done':''} ${t.allDay?'allday':''}" data-act="openTask" data-id="${t.id}">
+  <span class="tick" data-act="taskToggle" data-id="${t.id}" role="checkbox" aria-checked="${t.done?'true':'false'}" aria-label="zrobione"></span>${ic?`<span class="ico">${ic}</span>`:''}${t.allDay&&!showDate?'':`<b>${showDate?esc(fmtShort(t.date))+' ':''}${esc(tRange(t))}</b>`}<span class="tt">${esc(t.title)}</span></button>`}
+/* ---------- oś czasu ---------- */
+const toMin=hm=>{const[h,m]=hm.split(':').map(Number);return h*60+m};
+function layoutLanes(list){list.sort((a,b)=>a.s-b.s||b.e-a.e);let cl=[],end=-1;const out=[];
+  const flush=()=>{const lanes=[];cl.forEach(it=>{let i=lanes.findIndex(e=>e<=it.s);if(i<0){i=lanes.length;lanes.push(0)}lanes[i]=it.e;it.lane=i});cl.forEach(it=>it.n=lanes.length);out.push(...cl);cl=[]};
+  list.forEach(it=>{if(cl.length&&it.s>=end){flush();end=-1}cl.push(it);end=Math.max(end,it.e)});if(cl.length)flush();return out}
+function timeline(dates,H){const st=S.settings,t=today();
+  const blocks=dates.map(d=>itemsOn(d).filter(({k,x})=>!(k==='t'&&x.allDay)).map(({k,x})=>{const s=toMin(x.time);const dur=Math.max(15,Number(k==='s'?x.dur:x.dur)||30);return{k,x,s,e:Math.min(s+dur,24*60)}}));
+  const flat=blocks.flat();
+  const h0=Math.min(st.dayStart,...flat.map(b=>Math.floor(b.s/60))),h1=Math.max(st.dayEnd+1,...flat.map(b=>Math.ceil(b.e/60)));
+  const px=m=>(m-h0*60)/60*H;
+  const allDay=dates.map(d=>tasksOn(d).filter(x=>x.allDay));const anyAD=allDay.some(a=>a.length);
+  const nowM=(()=>{const n=new Date();return n.getHours()*60+n.getMinutes()})();
+  let html=`<div class="tlwrap"><div class="tl" style="--cols:${dates.length};--h:${H}px;--cw:${dates.length>1?'104px':'0px'}">`;
+  if(dates.length>1)html+='<div></div>'+dates.map(d=>`<div class="hd ${d===t?'today':''}" data-act="openDay" data-d="${d}">${DNI_K[dow(d)]}<b>${parseYmd(d).getDate()}</b></div>`).join('');
+  if(anyAD)html+='<div class="ad adl">cały<br>dzień</div>'+allDay.map(a=>`<div class="ad">${a.map(x=>taskChip(x)).join('')}</div>`).join('');
+  html+=`<div class="hrs">${[...Array(h1-h0)].map((_,i)=>`<div>${h0+i}:00</div>`).join('')}</div>`;
+  dates.forEach((d,ci)=>{
+    let slots='';for(let h=h0;h<h1;h++)for(const m of ['00','30'])slots+=`<div class="slot ${m==='30'?'half':''}" style="height:calc(var(--h)/2)" data-act="newAt" data-d="${d}" data-time="${pad(h)}:${m}"></div>`;
+    const evs=layoutLanes(blocks[ci]).map(b=>{const top=px(b.s),hgt=Math.max(px(b.e)-top-2,20),pos=`top:${top+1}px;height:${hgt}px;left:calc(${b.lane}/${b.n}*100% + 2px);width:calc(100%/${b.n} - 4px)`;
+      const big=hgt>=40;
+      if(b.k==='s'){const s=b.x,p=pat(s.patientId);return `<button class="ev ${stClass(s)}" style="${pos};--c:${p?.color||'#999'}" data-act="openSession" data-id="${s.id}"><span class="in"><span class="t1"><b>${esc(s.time)}</b> <span class="code">${esc(p?.code||'?')}</span></span>${big?`<span class="t2">${esc(s.type)}${s.mode==='Online'?' · online':''} · ${esc(STATUS_TXT[s.status]||s.status)}</span>`:''}</span></button>`}
+      const x=b.x,ic=iconOf(x);return `<button class="ev task ${x.done?'done':''}" style="${pos}" data-act="openTask" data-id="${x.id}"><span class="tick" data-act="taskToggle" data-id="${x.id}" role="checkbox" aria-checked="${x.done}" aria-label="zrobione"></span><span class="in"><span class="t1">${ic?`<span class="ico">${ic}</span> `:''}<span class="tt">${esc(x.title)}</span></span>${big?`<span class="t2">${esc(tRange(x))}</span>`:''}</span></button>`}).join('');
+    const now=d===t&&nowM>=h0*60&&nowM<=h1*60?`<div class="now" style="top:${px(nowM)}px"></div>`:'';
+    html+=`<div class="col ${d===t&&dates.length>1?'today':''}">${slots}${evs}${now}</div>`});
+  return html+'</div></div>'}
 /* ilustracje w stylu Szkicownik – pliki w img/; gdy pliku brak, miejsce znika */
 const ARTFX={
   powitanie:'<span class="fx spark" style="--x:70%;--y:30%;--d:0s"></span><span class="fx spark" style="--x:63%;--y:37%;--d:.7s;--s:5px"></span><span class="fx spark" style="--x:77%;--y:23%;--d:1.4s;--s:7px"></span><span class="fx spark" style="--x:57%;--y:41%;--d:2s;--s:4px"></span><span class="fx spark" style="--x:82%;--y:31%;--d:1s;--s:5px"></span>',
@@ -534,9 +601,7 @@ function vIntakes(){const rows=S.patients.slice().sort((a,b)=>a.code.localeCompa
 /* ---------- DZIEŃ ---------- */
 function vDay(){
   const d=V.date,D=day(d),ss=sessOn(d),its=itemsOn(d),st=S.settings,t=today(),dd=parseYmd(d),ws=weekStart(d);
-  let hours='';for(let h=st.dayStart;h<=st.dayEnd;h++){const hh=pad(h);
-    const here=its.filter(({x})=>x.time.slice(0,2)===hh||(h===st.dayStart&&Number(x.time.slice(0,2))<h)||(h===st.dayEnd&&Number(x.time.slice(0,2))>h));
-    hours+=`<div class="hour" data-act="newAt" data-time="${hh}:00"><div class="h">${h}:00</div><div class="slot">${here.map(it=>itemChip(it)).join('')}</div></div>`}
+  const hours=timeline([d],60);
   const late=(S.tasks||[]).filter(x=>!x.done&&x.date<t).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   const toConfirm=S.sessions.filter(s=>s.status==='zaplanowana'&&(s.date<t||(s.date===t&&addMin(s.date,s.time,s.dur).time<=nowHM()))).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   const noNote=S.sessions.filter(s=>s.status==='odbyta'&&!s.note&&s.date>=addDays(t,-30));
@@ -546,8 +611,8 @@ function vDay(){
     <button class="btn task" data-act="newTask">+ Zadanie</button><button class="btn or" data-act="newSession">+ Sesja</button></div>
   <div class="daycols">
    <section><div class="weekstrip">${[...Array(7)].map((_,i)=>{const x=addDays(ws,i);return `<button class="${x===d?'on':''}" data-act="openDay" data-d="${x}"><span>${DNI_K[i]}</span><b>${parseYmd(x).getDate()}</b></button>`}).join('')}</div>
-     <div class="sched">${hours}</div>
-     <div class="small muted" style="margin-top:6px">Dotknij godziny, aby dodać sesję albo zadanie. Kółko przy zadaniu odhacza je jako zrobione.</div></section>
+     ${hours}
+     <div class="small muted" style="margin-top:6px">Dotknij godziny (lub pół godziny), aby dodać sesję albo zadanie. Kółko przy zadaniu odhacza je jako zrobione.</div></section>
    <aside>
     ${late.length?`<div class="sticky" style="--c:var(--soft3)"><h3>Zaległe zadania</h3>${late.slice(0,8).map(x=>`<div class="todo"><input type="checkbox" data-act="taskToggle" data-id="${x.id}"><span><b>${esc(fmtShort(x.date))} ${esc(x.time)}</b> · ${esc(x.title)}</span><button class="linkbtn" data-act="taskMove" data-id="${x.id}">na dziś</button></div>`).join('')}</div>`:''}
     ${toConfirm.length?`<div class="sticky" style="--c:var(--soft3)"><h3>Czy się odbyły?</h3>${toConfirm.slice(0,8).map(s=>`<div class="todo"><span><b>${esc(fmtShort(s.date))} ${esc(s.time)}</b> · ${esc(pat(s.patientId)?.code||'?')}</span>
@@ -569,7 +634,7 @@ function vWeek(){
   return `<div class="pagehead"><button class="navbtn" data-act="shift" data-n="-7">‹</button>
    <h1>Tydzień ${parseYmd(ws).getDate()} ${MIES_D[parseYmd(ws).getMonth()]} – ${parseYmd(days[6]).getDate()} ${MIES_D[parseYmd(days[6]).getMonth()]}</h1>
    <button class="navbtn" data-act="shift" data-n="7">›</button><button class="btn sm" data-act="toToday">ten tydzień</button><button class="btn task" data-act="newTask">+ Zadanie</button><button class="btn or" data-act="newSession">+ Sesja</button></div>
-  <div class="week">${days.map(d=>`<div class="wcol ${d===t?'today':''}"><div class="whead" data-act="openDay" data-d="${d}">${DNI_K[dow(d)]} <span class="n">${parseYmd(d).getDate()}</span></div>${itemsOn(d).map(it=>itemChip(it)).join('')}</div>`).join('')}</div>
+  <div class="card" style="padding:14px 12px">${timeline(days,48)}</div>
   <div class="stats"><div class="stat"><b>${ok.length}</b>sesji</div><div class="stat"><b>${all.filter(s=>s.status==='odbyta').length}</b>odbytych</div><div class="stat"><b>${all.filter(isCancel).length}</b>odwołań</div><div class="stat"><b>${new Set(ok.map(s=>s.patientId)).size}</b>pacjentów</div><div class="stat"><b>${days.flatMap(tasksOn).filter(x=>x.done).length}/${days.flatMap(tasksOn).length}</b>zadań zrobionych</div></div>
   <div class="cloud"><h3>Notatki tygodnia</h3><textarea class="lined" rows="3" data-bind="week:focus">${esc(W.focus)}</textarea></div>`;
 }
@@ -586,7 +651,7 @@ function vMonth(){
   <div class="month">${DNI_K.map(x=>`<div class="mdow">${x}</div>`).join('')}
    ${cells.map(c=>{const cs=itemsOn(c).filter(it=>it.k==='t'||!isCancel(it.x));return `<div class="mcell ${parseYmd(c).getMonth()!==m?'out':''} ${c===t?'today':''}" data-act="openDay" data-d="${c}">
      <span class="d">${parseYmd(c).getDate()}</span>${cs.length?` <span class="badge">${cs.length}</span>`:''}
-     ${cs.slice(0,4).map(({k,x})=>k==='s'?`<span class="mini" style="--c:${pat(x.patientId)?.color||'#999'}">${esc(x.time)} ${esc(pat(x.patientId)?.code||'?')}</span>`:`<span class="mini t ${x.done?'done':''}">${esc(x.time)} ${esc(x.title)}</span>`).join('')}${cs.length>4?`<span class="small">+${cs.length-4}</span>`:''}</div>`}).join('')}</div>
+     ${cs.slice(0,4).map(({k,x})=>k==='s'?`<span class="mini" style="--c:${pat(x.patientId)?.color||'#999'}">${esc(x.time)} ${esc(pat(x.patientId)?.code||'?')}</span>`:`<span class="mini t ${x.done?'done':''}">${iconOf(x)} ${x.allDay?'':esc(x.time)+' '}${esc(x.title)}</span>`).join('')}${cs.length>4?`<span class="small">+${cs.length-4}</span>`:''}</div>`}).join('')}</div>
   <div class="stats"><div class="stat"><b>${done.length}</b>odbytych sesji</div><div class="stat"><b>${ms.filter(isCancel).length}</b>odwołań / nieob.</div>
    <div class="stat"><b>${money(income)}</b>za odbyte</div><div class="stat"><b>${unpaid.length}</b>nieopłaconych</div></div>
   ${unpaid.length?`<div class="card"><h3>Nieopłacone</h3><div class="list">${unpaid.map(s=>`<div class="item" data-act="openSession" data-id="${s.id}"><span class="grow">${esc(fmtShort(s.date))} · ${esc(pat(s.patientId)?.code||'?')} · ${esc(s.type)}</span><b>${money(s.fee)}</b></div>`).join('')}</div></div>`:''}
@@ -698,7 +763,7 @@ function vSettings(){const s=S.settings;const t=today();
    <div class="row"><button class="btn or auto" data-act="backupNow">Pobierz zaszyfrowaną kopię</button><button class="btn auto" data-act="restore">Przywróć z kopii</button><button class="btn auto" data-act="changePw">Zmień hasło</button></div></div>
 
   <div class="card"><h2>Kalendarz Google</h2>
-   <p class="small">Do Kalendarza trafia tylko <b>kod pacjenta, typ sesji i miejsce</b> – nigdy notatki. Najlepiej użyj osobnego kalendarza, np. „Gabinet”.</p>
+   <p class="small">Do Kalendarza trafia tylko <b>kod pacjenta, typ sesji i miejsce</b> – nigdy notatki. Zadania trafiają tam z ikonką i tytułem (bez notatki); zrobione dostają ✓. Najlepiej użyj osobnego kalendarza, np. „Gabinet”.</p>
    <div class="grid2"><div><label>OAuth Client ID</label><input type="text" value="${esc(s.gcalClientId)}" data-bind="s:gcalClientId" placeholder="….apps.googleusercontent.com"></div>
    <div><label>ID kalendarza</label><input type="text" value="${esc(s.gcalCalendarId)}" data-bind="s:gcalCalendarId" placeholder="primary lub …@group.calendar.google.com"></div></div>
    <div class="row" style="margin-top:10px"><button class="btn bl auto" data-act="gcalConnect">${G.token?'Połączono ✓':'Połącz z Google'}</button>
@@ -814,7 +879,10 @@ function taskModal(t,isNew){
   <form id="tForm">
    <label>Co jest do zrobienia</label><input type="text" name="title" value="${esc(t.title)}" required placeholder="np. telefon do szkoły, opinia do sądu, superwizja" autofocus>
    <div class="row"><div><label>Data</label><input type="date" name="date" value="${esc(t.date)}" required></div><div><label>Godzina</label><input type="time" name="time" value="${esc(t.time)}" required></div>
-    <div><label>Czas (min)</label><input type="number" name="dur" min="5" step="5" value="${esc(t.dur)}"></div></div>
+    <div><label>Czas (min)</label><input type="number" name="dur" min="5" step="5" value="${esc(t.dur)}"></div>
+    <div class="auto"><label><input type="checkbox" name="allDay" ${t.allDay?'checked':''} style="width:22px;height:22px;min-height:0;vertical-align:middle;accent-color:var(--or)"> cały dzień</label></div></div>
+   <label>Ikonka</label><div class="icons">${[['','auto'],['-','bez']].concat(TICONS).map(([ic,n])=>`<label><input type="radio" name="icon" value="${ic}" ${(t.icon||'')===ic?'checked':''}><span>${ic&&ic!=='-'?`<i>${ic}</i>`:''}${n}</span></label>`).join('')}</div>
+   <p class="hint">„auto” dobiera ikonkę z nazwy zadania (np. urlop → 🏝️, telefon → 📞).</p>
    <div class="row">${isNew?`<div><label>Powtarzaj</label><select name="repeat"><option value="0">nie</option>${[2,4,8,12].map(n=>`<option value="w${n}">co tydzień, ${n} razy</option>`).join('')}${[5,7].map(n=>`<option value="d${n}">codziennie, ${n} dni</option>`).join('')}</select></div>`:''}
     <div class="auto"><label><input type="checkbox" name="done" ${t.done?'checked':''} style="width:22px;height:22px;min-height:0;vertical-align:middle;accent-color:var(--or)"> zrobione</label></div></div>
    <label>Notatka</label><textarea class="lined" name="note" rows="3">${esc(t.note)}</textarea>
@@ -822,13 +890,14 @@ function taskModal(t,isNew){
     <button type="button" class="btn" data-act="closeModal">Anuluj</button><button class="btn or">Zapisz</button></div>
   </form>`);
   $('#tForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);
-    const o={title:f.get('title').trim(),date:f.get('date'),time:f.get('time'),dur:Number(f.get('dur'))||30,note:f.get('note').trim(),done:!!f.get('done')};
+    const o={title:f.get('title').trim(),date:f.get('date'),time:f.get('time')||'09:00',dur:Number(f.get('dur'))||30,note:f.get('note').trim(),done:!!f.get('done'),allDay:!!f.get('allDay'),icon:f.get('icon')||''};
+    const gc=!!S.settings.gcalClientId;
     if(!o.title)return toast('Wpisz, co jest do zrobienia');
     S.tasks=S.tasks||[];
     if(isNew){const r=String(f.get('repeat')||'0'),n=r==='0'?1:Number(r.slice(1)),step=r[0]==='d'?1:7;
-      for(let i=0;i<n;i++)S.tasks.push(Object.assign({id:uid()},o,{date:addDays(o.date,step*i),done:i?false:o.done}));
-      save();closeModal();render();toast(n>1?`Dodano ${n} zadań`:'Zapisano');
-    }else{Object.assign(t,o);save();closeModal();render();toast('Zapisano')}};
+      const made=[];for(let i=0;i<n;i++){const x=Object.assign({id:uid(),gcalId:null,gcalDirty:gc},o,{date:addDays(o.date,step*i),done:i?false:o.done});S.tasks.push(x);made.push(x)}
+      save();closeModal();render();gcalAuto(made);toast(n>1?`Dodano ${n} zadań`:'Zapisano');
+    }else{Object.assign(t,o);if(gc)t.gcalDirty=true;save();closeModal();render();gcalAuto([t]);toast('Zapisano')}};
 }
 function newTask(time){taskModal({title:'',date:V.view==='patient'?today():V.date,time:time||nowRound(),dur:30,note:'',done:false},true)}
 const nowRound=()=>{const d=new Date();d.setMinutes(d.getMinutes()<30?30:60,0,0);return `${pad(d.getHours())}:${pad(d.getMinutes())}`};
@@ -936,12 +1005,17 @@ async function gFetch(path,opt={}){const t=await gToken();
   const r=await fetch('https://www.googleapis.com/calendar/v3'+path,Object.assign({},opt,{headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'}}));
   if(r.status===204||r.status===410)return null;const j=await r.json().catch(()=>null);if(!r.ok){if(r.status===401)G.token=null;throw new Error(j?.error?.message||('Błąd Google '+r.status))}return j}
 const calPath=()=>'/calendars/'+encodeURIComponent((S.settings.gcalCalendarId||'primary').trim())+'/events';
-function evBody(s){const p=pat(s.patientId);const e=addMin(s.date,s.time,s.dur);
+function evBody(s){
+  if(isTask(s)){const ic=iconOf(s),sum=`${s.done?'✓ ':''}${ic?ic+' ':''}${s.title}`;
+    if(s.allDay)return{summary:sum,start:{date:s.date},end:{date:addDays(s.date,1)},transparency:'transparent',extendedProperties:{private:{planerId:s.id,planerTyp:'zadanie'}},reminders:{useDefault:false}};
+    const e=addMin(s.date,s.time,s.dur||30);return{summary:sum,start:{dateTime:`${s.date}T${s.time}:00`,timeZone:'Europe/Warsaw'},end:{dateTime:`${e.date}T${e.time}:00`,timeZone:'Europe/Warsaw'},
+    extendedProperties:{private:{planerId:s.id,planerTyp:'zadanie'}},reminders:{useDefault:true}}}
+  const p=pat(s.patientId);const e=addMin(s.date,s.time,s.dur);
   return{summary:`${p?.code||'?'} · ${s.type}`,location:s.mode,start:{dateTime:`${s.date}T${s.time}:00`,timeZone:'Europe/Warsaw'},end:{dateTime:`${e.date}T${e.time}:00`,timeZone:'Europe/Warsaw'},
     extendedProperties:{private:{planerId:s.id}},reminders:{useDefault:true}}}
 async function gcalPush(s){
   if(isCancel(s)){if(s.gcalId){await gFetch(calPath()+'/'+encodeURIComponent(s.gcalId),{method:'DELETE'}).catch(()=>{});s.gcalId=null}}
-  else if(s.gcalId){try{await gFetch(calPath()+'/'+encodeURIComponent(s.gcalId),{method:'PATCH',body:JSON.stringify(evBody(s))})}
+  else if(s.gcalId){try{await gFetch(calPath()+'/'+encodeURIComponent(s.gcalId),{method:isTask(s)?'PUT':'PATCH',body:JSON.stringify(evBody(s))})}
     catch(e){const ev=await gFetch(calPath(),{method:'POST',body:JSON.stringify(evBody(s))});s.gcalId=ev.id}}
   else{const ev=await gFetch(calPath(),{method:'POST',body:JSON.stringify(evBody(s))});s.gcalId=ev.id}
   s.gcalDirty=false;
@@ -950,13 +1024,20 @@ async function gcalAuto(list){if(!G.token||Date.now()>G.exp-60000){renderBanners
   try{for(const s of list)await gcalPush(s);save();renderBanners()}catch(e){toast('Kalendarz Google: '+e.message)}}
 async function gcalSyncAll(){const t=today();
   S.sessions.filter(s=>s.date>=t&&!s.gcalId&&!isCancel(s)).forEach(s=>s.gcalDirty=true);
-  const list=S.sessions.filter(s=>s.gcalDirty);if(!list.length)return toast('Wszystko jest już w Kalendarzu');
+  (S.tasks||[]).filter(x=>x.date>=t&&!x.gcalId).forEach(x=>x.gcalDirty=true);
+  const list=[...S.sessions.filter(s=>s.gcalDirty),...(S.tasks||[]).filter(x=>x.gcalDirty)];if(!list.length)return toast('Wszystko jest już w Kalendarzu');
   try{let n=0;for(const s of list){await gcalPush(s);n++}save();render();toast(`Wysłano do Kalendarza: ${n}`)}catch(e){save();render();toast('Kalendarz Google: '+e.message,4000)}}
 async function gcalPull(){
   try{const from=new Date(Date.now()-60*864e5).toISOString(),to=new Date(Date.now()+120*864e5).toISOString();
     let items=[],pt='';do{const j=await gFetch(calPath()+`?singleEvents=true&orderBy=startTime&maxResults=2500&timeMin=${encodeURIComponent(from)}&timeMax=${encodeURIComponent(to)}${pt?'&pageToken='+pt:''}`);items=items.concat(j.items||[]);pt=j.nextPageToken}while(pt);
     let added=0,moved=0,unknown=0;
-    for(const ev of items){if(!ev.start?.dateTime||ev.status==='cancelled')continue;
+    for(const ev of items){if(ev.status==='cancelled')continue;
+      const tk=(S.tasks||[]).find(x=>x.id===ev.extendedProperties?.private?.planerId||(x.gcalId&&x.gcalId===ev.id));
+      if(tk){if(ev.start?.dateTime){const a=new Date(ev.start.dateTime),b=new Date(ev.end.dateTime),nd=ymd(a),nt=`${pad(a.getHours())}:${pad(a.getMinutes())}`,du=Math.round((b-a)/60000);
+          if(tk.date!==nd||tk.time!==nt||tk.dur!==du||tk.allDay){tk.date=nd;tk.time=nt;tk.dur=du;tk.allDay=false;moved++}}
+        else if(ev.start?.date&&(tk.date!==ev.start.date||!tk.allDay)){tk.date=ev.start.date;tk.allDay=true;moved++}
+        tk.gcalId=ev.id;continue}
+      if(!ev.start?.dateTime)continue;
       const dt=new Date(ev.start.dateTime),de=new Date(ev.end.dateTime);const date=ymd(dt),time=`${pad(dt.getHours())}:${pad(dt.getMinutes())}`,dur=Math.round((de-dt)/60000);
       const own=ev.extendedProperties?.private?.planerId;const s=S.sessions.find(x=>x.id===own||x.gcalId===ev.id);
       if(s){if(s.date!==date||s.time!==time||s.dur!==dur){s.date=date;s.time=time;s.dur=dur;moved++}s.gcalId=ev.id;continue}
@@ -1086,14 +1167,17 @@ const A={
   shiftMonth:e=>{const d=parseYmd(V.date);V.date=ymd(new Date(d.getFullYear(),d.getMonth()+Number(e.dataset.n),1));render()},
   toToday:()=>{V.date=today();render()},
   openDay:e=>{V.date=e.dataset.d;V.view='day';render()},
-  newAt:e=>choiceModal(e.dataset.time),
+  newAt:e=>{if(e.dataset.d)V.date=e.dataset.d;choiceModal(e.dataset.time)},
   pickSession:e=>newSession(null,e.dataset.time),
   pickTask:e=>newTask(e.dataset.time),
   newTask:()=>newTask(),
   openTask:e=>{const t=(S.tasks||[]).find(x=>x.id===e.dataset.id);if(t)taskModal(t,false)},
-  taskToggle:e=>{const t=(S.tasks||[]).find(x=>x.id===e.dataset.id);if(!t)return;t.done=!t.done;save();render();if(t.done)toast('Zrobione ✓')},
-  taskMove:e=>{const t=(S.tasks||[]).find(x=>x.id===e.dataset.id);if(!t)return;t.date=today();save();render();toast('Przeniesiono na dziś')},
-  delTask:()=>{const t=CUR_TASK;if(!confirm('Usunąć to zadanie?'))return;S.tasks=S.tasks.filter(x=>x!==t);save();closeModal();render()},
+  taskToggle:e=>{const t=(S.tasks||[]).find(x=>x.id===e.dataset.id);if(!t)return;t.done=!t.done;if(S.settings.gcalClientId)t.gcalDirty=true;save();render();gcalAuto([t]);if(t.done)toast('Zrobione ✓')},
+  taskMove:e=>{const t=(S.tasks||[]).find(x=>x.id===e.dataset.id);if(!t)return;t.date=today();if(S.settings.gcalClientId)t.gcalDirty=true;save();render();gcalAuto([t]);toast('Przeniesiono na dziś')},
+  delTask:async()=>{const t=CUR_TASK;if(!confirm('Usunąć to zadanie?'))return;
+    if(t.gcalId&&G.token){try{await gFetch(calPath()+'/'+encodeURIComponent(t.gcalId),{method:'DELETE'})}catch(_){}}
+    else if(t.gcalId)toast('Usuń też wydarzenie w Kalendarzu Google (brak połączenia)',4000);
+    S.tasks=S.tasks.filter(x=>x!==t);save();closeModal();render()},
   newSession:e=>newSession(e.dataset.pid||(V.view==='patient'?V.pid:null)),
   openSession:e=>{const s=S.sessions.find(x=>x.id===e.dataset.id);if(s)sessionModal(s,false)},
   delSession:async()=>{const s=CUR_SESSION;if(!confirm('Usunąć tę sesję?'))return;
