@@ -838,8 +838,8 @@ function sessionModal(s,isNew){
   <form id="sForm">
    <div class="row"><div><label>Pacjent (kod)</label><select name="patientId" required><option value="">— wybierz —</option>${act.map(p=>`<option value="${p.id}" ${p.id===s.patientId?'selected':''}>${esc(p.code)}</option>`).join('')}</select></div>
     <div class="auto"><label>&nbsp;</label><button type="button" class="btn sm" data-act="quickPatient">+ nowy kod</button></div></div>
-   <div class="row"><div><label>Data</label><input type="date" name="date" value="${esc(s.date)}" required></div><div><label>Godzina</label><input type="time" name="time" value="${esc(s.time)}" required></div>
-    <div><label>Czas (min)</label><input type="number" name="dur" value="${esc(s.dur)}"></div></div>
+   <div class="row"><div><label>Data</label><input type="date" name="date" value="${esc(s.date)}" required></div><div><label>Od</label><input type="time" name="time" value="${esc(s.time)}" required data-act-change="syncEnd"></div>
+    <div><label>Do</label><input type="time" name="end" value="${esc(addMin(s.date||today(),s.time,s.dur||S.settings.dur).time)}" required></div></div>
    <div class="row"><div><label>Rodzaj</label><select name="type">${TYPES.map(x=>`<option ${s.type===x?'selected':''}>${x}</option>`).join('')}</select></div>
     <div><label>Miejsce</label><select name="mode">${MODES.map(x=>`<option ${s.mode===x?'selected':''}>${x}</option>`).join('')}</select></div>
     <div><label>Status</label><select name="status">${STATUSES.map(([k,t])=>`<option value="${k}" ${s.status===k?'selected':''}>${t}</option>`).join('')}</select></div></div>
@@ -857,7 +857,8 @@ function sessionModal(s,isNew){
   </form>`);
   $('#sForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);
     if(!f.get('patientId'))return toast('Wybierz kod pacjenta');
-    const o={patientId:f.get('patientId'),date:f.get('date'),time:f.get('time'),dur:Number(f.get('dur'))||S.settings.dur,type:f.get('type'),mode:f.get('mode'),
+    const sdur=toMin(f.get('end')||'00:00')-toMin(f.get('time')||'00:00');if(sdur<=0)return toast('Godzina „do” musi być późniejsza niż „od”');
+    const o={patientId:f.get('patientId'),date:f.get('date'),time:f.get('time'),dur:sdur,type:f.get('type'),mode:f.get('mode'),
       status:f.get('status'),fee:Number(f.get('fee'))||0,paid:!!f.get('paid'),note:f.get('note').trim(),work:f.get('work').trim(),homework:f.get('homework').trim()};
     const pd=PADS.sketch;if(pd&&pd.dirty)o.sketch=pd.isEmpty()?'':pd.toData();
     const changedCal=isNew||['date','time','dur','type','mode','status','patientId'].some(k=>String(o[k])!==String(s[k]));
@@ -878,8 +879,8 @@ function taskModal(t,isNew){
   openModal(`<h2>${isNew?'Nowe zadanie':'Zadanie'}</h2>
   <form id="tForm">
    <label>Co jest do zrobienia</label><input type="text" name="title" value="${esc(t.title)}" required placeholder="np. telefon do szkoły, opinia do sądu, superwizja" autofocus>
-   <div class="row"><div><label>Data</label><input type="date" name="date" value="${esc(t.date)}" required></div><div><label>Godzina</label><input type="time" name="time" value="${esc(t.time)}" required></div>
-    <div><label>Czas (min)</label><input type="number" name="dur" min="5" step="5" value="${esc(t.dur)}"></div>
+   <div class="row"><div><label>Data</label><input type="date" name="date" value="${esc(t.date)}" required></div><div><label>Od</label><input type="time" name="time" value="${esc(t.time)}" required data-act-change="syncEnd"></div>
+    <div><label>Do</label><input type="time" name="end" value="${esc(addMin(t.date||today(),t.time,t.dur||30).time)}" required></div>
     <div class="auto"><label><input type="checkbox" name="allDay" ${t.allDay?'checked':''} style="width:22px;height:22px;min-height:0;vertical-align:middle;accent-color:var(--or)"> cały dzień</label></div></div>
    <label>Ikonka</label><div class="icons">${[['','auto'],['-','bez']].concat(TICONS).map(([ic,n])=>`<label><input type="radio" name="icon" value="${ic}" ${(t.icon||'')===ic?'checked':''}><span>${ic&&ic!=='-'?`<i>${ic}</i>`:''}${n}</span></label>`).join('')}</div>
    <p class="hint">„auto” dobiera ikonkę z nazwy zadania (np. urlop → 🏝️, telefon → 📞).</p>
@@ -890,7 +891,9 @@ function taskModal(t,isNew){
     <button type="button" class="btn" data-act="closeModal">Anuluj</button><button class="btn or">Zapisz</button></div>
   </form>`);
   $('#tForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);
-    const o={title:f.get('title').trim(),date:f.get('date'),time:f.get('time')||'09:00',dur:Number(f.get('dur'))||30,note:f.get('note').trim(),done:!!f.get('done'),allDay:!!f.get('allDay'),icon:f.get('icon')||''};
+    const dur=toMin(f.get('end')||'00:00')-toMin(f.get('time')||'00:00');
+    if(!f.get('allDay')&&dur<=0)return toast('Godzina „do” musi być późniejsza niż „od”');
+    const o={title:f.get('title').trim(),date:f.get('date'),time:f.get('time')||'09:00',dur:dur>0?dur:30,note:f.get('note').trim(),done:!!f.get('done'),allDay:!!f.get('allDay'),icon:f.get('icon')||''};
     const gc=!!S.settings.gcalClientId;
     if(!o.title)return toast('Wpisz, co jest do zrobienia');
     S.tasks=S.tasks||[];
@@ -1270,6 +1273,9 @@ document.addEventListener('input',e=>{const el=e.target;
   else if(kind==='s'){S.settings[a]=val}
   save()});
 document.addEventListener('change',e=>{const el=e.target;
+  if(el.dataset.actChange==='syncEnd'){const f=el.form,en=f?.elements.end;if(!en)return;const old=el.dataset.prev||el.defaultValue||el.value;
+    let d=toMin(en.value||'00:00')-toMin(old||'00:00');if(d<=0)d=f.id==='sForm'?(S.settings.dur||50):30;const m=Math.min(toMin(el.value)+d,23*60+59);
+    en.value=`${pad(Math.floor(m/60))}:${pad(m%60)}`;el.dataset.prev=el.value;return}
   if(el.dataset.actChange==='pfilter'){V.pfilter=el.value;render();return}
   if(el.dataset.actChange==='agym'){if(el.value)V.agYm=el.value;render();return}
   const b=el.dataset.bind;if(!b||!S)return;
