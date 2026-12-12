@@ -234,6 +234,16 @@ hr.dash{border:0;border-top:1px dashed var(--line);margin:14px 0}
 .mdow{text-align:center;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .mcell{background:#fff;border:0;border-radius:16px;min-height:96px;padding:4px 7px;cursor:pointer;font-size:12.5px;overflow:hidden}
 .mcell.out{opacity:.35}
+.mcell.mk-r{background:#F6D3CF}.mcell.mk-y{background:#FBEDB8}.mcell.mk-g{background:#D5EBCF}.mcell.mk-b{background:#D2E2F3}
+.mcell[class*="mk-"] .mini{background:rgba(255,255,255,.55);border-radius:0 6px 6px 0}
+.paintbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px}
+.paintbar .lbl{font-size:13px;color:var(--muted);margin-right:2px}
+.paintbar button{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:999px;background:#fff;padding:6px 13px 6px 7px;cursor:pointer;font:400 14px var(--sans);color:var(--ink)}
+.paintbar button i{width:22px;height:22px;border-radius:50%;display:inline-block;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.paintbar button.on{box-shadow:0 0 0 2px var(--ink)}
+.paintbar button.done{background:var(--ink);color:#fff;padding:6px 15px}
+.month.painting .mcell{cursor:crosshair}
+.month.painting .mcell:hover{outline:2px dashed var(--ink);outline-offset:-2px}
 .mcell.today{box-shadow:0 0 0 2px var(--or)}
 .mcell .d{font-weight:700;font-size:18px;color:var(--ink)}
 .mcell .mini{display:block;border-left:4px solid var(--c);padding-left:4px;margin:1px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -437,6 +447,7 @@ const tasksOn=d=>(S.tasks||[]).filter(t=>t.date===d).sort((a,b)=>a.time.localeCo
 const itemsOn=d=>[...sessOn(d).map(x=>({k:'s',x})),...tasksOn(d).map(x=>({k:'t',x}))].sort((a,b)=>a.x.time.localeCompare(b.x.time)||(a.k==='s'?-1:1));
 const itemChip=(it,showDate)=>it.k==='s'?chip(it.x,showDate):taskChip(it.x,showDate);
 const sessOf=pid=>S.sessions.filter(s=>s.patientId===pid).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+const MARKS=[['r','czerwony','#E8796B'],['y','żółty','#F2C94C'],['g','zielony','#7DBB6E'],['b','niebieski','#6A9BD8'],['x','bez koloru','#fff']];
 const day=d=>S.days[d]||(S.days[d]={prio:[],energy:0,reflection:'',gratitude:''});
 const isCancel=s=>!!s.status&&(s.status.startsWith('odw')||s.status==='nieobecnosc');
 const isTask=x=>x&&typeof x.title==='string'&&!('patientId' in x);
@@ -648,8 +659,10 @@ function vMonth(){
   const income=done.reduce((a,s)=>a+(Number(s.fee)||0),0),unpaid=done.filter(s=>!s.paid);
   return `<div class="pagehead"><button class="navbtn" data-act="shiftMonth" data-n="-1">‹</button><h1>${MIES[m]} ${y}</h1>
    <button class="navbtn" data-act="shiftMonth" data-n="1">›</button><button class="btn sm" data-act="toToday">ten miesiąc</button><button class="btn task" data-act="newTask">+ Zadanie</button><button class="btn or" data-act="newSession">+ Sesja</button></div>
-  <div class="month">${DNI_K.map(x=>`<div class="mdow">${x}</div>`).join('')}
-   ${cells.map(c=>{const cs=itemsOn(c).filter(it=>it.k==='t'||!isCancel(it.x));return `<div class="mcell ${parseYmd(c).getMonth()!==m?'out':''} ${c===t?'today':''}" data-act="openDay" data-d="${c}">
+  <div class="paintbar"><span class="lbl">Koloruj dni:</span>${MARKS.map(([k,n,c])=>`<button class="${V.paint===k?'on':''}" data-act="paintPick" data-k="${k}"><i style="background:${c}"></i>${n}</button>`).join('')}
+   ${V.paint?`<span class="small muted">Dotykaj kafelków, aby je pomalować.</span><button class="done" data-act="paintPick" data-k="">Gotowe</button>`:''}</div>
+  <div class="month ${V.paint?'painting':''}">${DNI_K.map(x=>`<div class="mdow">${x}</div>`).join('')}
+   ${cells.map(c=>{const cs=itemsOn(c).filter(it=>it.k==='t'||!isCancel(it.x)),mk=S.days[c]?.mark;return `<div class="mcell ${parseYmd(c).getMonth()!==m?'out':''} ${c===t?'today':''} ${mk?'mk-'+mk:''}" data-act="${V.paint?'paintDay':'openDay'}" data-d="${c}">
      <span class="d">${parseYmd(c).getDate()}</span>${cs.length?` <span class="badge">${cs.length}</span>`:''}
      ${cs.slice(0,4).map(({k,x})=>k==='s'?`<span class="mini" style="--c:${pat(x.patientId)?.color||'#999'}">${esc(x.time)} ${esc(pat(x.patientId)?.code||'?')}</span>`:`<span class="mini t ${x.done?'done':''}">${iconOf(x)} ${x.allDay?'':esc(x.time)+' '}${esc(x.title)}</span>`).join('')}${cs.length>4?`<span class="small">+${cs.length-4}</span>`:''}</div>`}).join('')}</div>
   <div class="stats"><div class="stat"><b>${done.length}</b>odbytych sesji</div><div class="stat"><b>${ms.filter(isCancel).length}</b>odwołań / nieob.</div>
@@ -1165,7 +1178,7 @@ function printOpinion(p,o){
    ZDARZENIA
    ===================================================================== */
 const A={
-  go:e=>{V.view=e.dataset.v;if(V.view!=='patient')V.pid=null;render();scrollTo(0,0)},
+  go:e=>{V.view=e.dataset.v;V.paint=null;if(V.view!=='patient')V.pid=null;render();scrollTo(0,0)},
   shift:e=>{V.date=addDays(V.date,Number(e.dataset.n));render()},
   shiftMonth:e=>{const d=parseYmd(V.date);V.date=ymd(new Date(d.getFullYear(),d.getMonth()+Number(e.dataset.n),1));render()},
   toToday:()=>{V.date=today();render()},
@@ -1174,6 +1187,8 @@ const A={
   pickSession:e=>newSession(null,e.dataset.time),
   pickTask:e=>newTask(e.dataset.time),
   newTask:()=>newTask(),
+  paintPick:e=>{const k=e.dataset.k;V.paint=k&&V.paint!==k?k:null;render()},
+  paintDay:e=>{const D=day(e.dataset.d);if(V.paint==='x'||D.mark===V.paint)delete D.mark;else D.mark=V.paint;save();render()},
   openTask:e=>{const t=(S.tasks||[]).find(x=>x.id===e.dataset.id);if(t)taskModal(t,false)},
   taskToggle:e=>{const t=(S.tasks||[]).find(x=>x.id===e.dataset.id);if(!t)return;t.done=!t.done;if(S.settings.gcalClientId)t.gcalDirty=true;save();render();gcalAuto([t]);if(t.done)toast('Zrobione ✓')},
   taskMove:e=>{const t=(S.tasks||[]).find(x=>x.id===e.dataset.id);if(!t)return;t.date=today();if(S.settings.gcalClientId)t.gcalDirty=true;save();render();gcalAuto([t]);toast('Przeniesiono na dziś')},
