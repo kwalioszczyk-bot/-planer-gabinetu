@@ -372,6 +372,7 @@ canvas.pad{display:block;width:100%;height:340px;touch-action:none;background:#f
 <div id="print"></div>
 
 <script src="kliniczne.js"></script>
+<script src="asystent.js"></script>
 <script>
 "use strict";
 /* =====================================================================
@@ -492,7 +493,7 @@ async function showLock(){
       catch(_){K=null;S=null;$('#lockErr').textContent='Nieprawidłowe hasło.';}};
   }
 }
-function lockApp(){closeWriter();if(S)save();setTimeout(()=>{K=null;S=null;vaultOpenUntil=0;G.token=null;$('#view').innerHTML='';closeModal();showLock()},400)}
+function lockApp(){closeWriter();AS_TXT='';if(S)save();setTimeout(()=>{K=null;S=null;vaultOpenUntil=0;G.token=null;$('#view').innerHTML='';closeModal();showLock()},400)}
 function openApp(){$('#lock').hidden=true;$('#lock').innerHTML='';$('#app').hidden=false;lastAct=Date.now();V.date=today();V.view='home';render()}
 ['pointerdown','keydown','scroll'].forEach(ev=>addEventListener(ev,()=>lastAct=Date.now(),{passive:true}));
 setInterval(()=>{if(S&&Date.now()-lastAct>(S.settings.autoLock||10)*60000)lockApp();
@@ -513,8 +514,25 @@ function render(){
   renderBanners();
   const f={intakes:vIntakes,home:vHome,day:vDay,week:vWeek,month:vMonth,patients:vPatients,patient:vPatient,opinions:vOpinions,settings:vSettings}[V.view];
   $('#view').innerHTML=f();
-  bindPads();decorateWriting();
+  bindPads();decorateWriting();mountAsystent();
 }
+/* „jednym zdaniem” – asystent.js; działa lokalnie, zapisuje dopiero po potwierdzeniu */
+let AS_UI=null,AS_TXT='',AS_PUSH=Promise.resolve();
+function mountAsystent(){const h=$('#asystent');AS_UI?.destroy();AS_UI=null;if(!h)return;
+  const mark=l=>{if(S.settings.gcalClientId)l.forEach(x=>x.gcalDirty=true)};
+  AS_UI=ASYSTENT.mount(h,{heading:'Napisz jednym zdaniem',placeholder:'np. '+(S.patients[0]?.code||'P-001')+' wtorek 16:00, opisać sesję '+(S.patients[1]?.code||'P-002')+', jutro 10:00 telefon do szkoły',
+    hint:'Używaj kodów, nie nazwisk. Zdanie rozpoznaje sam planer, na tym urządzeniu.',
+    example:null,
+    state:()=>S,env:()=>({today:today(),now:nowHM(),dur:Number(S.settings.dur)||50,modes:MODES,fee:S.settings.fee,mkPatient:(Z,code)=>Z===S?newPatientObj(code):{id:uid(),code}}),
+    text:AS_TXT,onText:t=>AS_TXT=t,
+    commit:r=>{const l=r.map(x=>x.created||x.changed).filter(Boolean);mark(l);save();renderHomeRest();AS_PUSH=gcalAuto(l)},
+    before:()=>AS_PUSH,
+    undo:async r=>{const ch=r.map(x=>x.changed).filter(Boolean),del=r.map(x=>x.created).filter(x=>x&&x.gcalId);mark(ch);save();renderHomeRest();
+      if(del.length&&!G.token)toast('Usuń też wydarzenie w Kalendarzu Google (brak połączenia)',4000);
+      else for(const x of del)await gFetch(calPath()+'/'+encodeURIComponent(x.gcalId),{method:'DELETE'}).catch(()=>{});
+      gcalAuto(ch)}})}
+/* odświeża Home pod asystentem, nie ruszając jego kart */
+function renderHomeRest(){const old=$('#view .home');if(!old)return;const t=document.createElement('div');t.innerHTML=vHome();old.replaceWith(t.querySelector('.home'))}
 function renderBanners(){
   const b=[];const lb=S.settings.lastBackup;
   const days=lb?Math.floor((Date.now()-new Date(lb))/864e5):null;
@@ -584,7 +602,7 @@ function vHome(){const t=today(),ss=sessOn(t).filter(s=>!isCancel(s)),tk=tasksOn
     ['Pacjenci',`${active} aktywnych kodów`,ICON.people,'go','patients','var(--soft3)'],['Do opisania',`${noNote.length} sesji bez opisu`,ICON.pen,'go','day','#fff'],
     ['Opinie',`${drafts.length} szkiców`,ICON.doc,'go','opinions','var(--soft2)'],['Pierwsze wizyty',`${dxN} wywiadów`,ICON.test,'go','intakes','#fff'],
     ['Płatności',`${unpaid.length} nieopłaconych`,ICON.pay,'go','month','var(--soft2)'],['Dobry Gabinet','import wizyt z CSV',ICON.sync,'importCsv','','var(--soft3)']];
-  return `<div class="home"><section>
+  return `<div id="asystent" style="margin-bottom:22px"></div><div class="home"><section>
     <div class="hero"><div><div class="eyebrow">${esc(DNI[dow(t)])}, ${parseYmd(t).getDate()} ${MIES_D[parseYmd(t).getMonth()]}</div><h1>Dzień dobry,<br><mark>Kasiu</mark></h1><p>${ss.length?`Dziś ${ss.length} ${ss.length===1?'sesja':ss.length<5?'sesje':'sesji'}`:'Dziś bez sesji'}${tk.length?` i ${tk.length} ${tk.length===1?'zadanie':tk.length<5?'zadania':'zadań'}`:''}.</p></div>${ART('biurko')}</div>
     <div class="kpis"><button class="kpi" data-act="go" data-v="day"><b>${ss.length}</b><span>sesji dziś</span></button>
      <button class="kpi" data-act="go" data-v="day"><b style="color:var(--accent)">${tk.length}</b><span>zadań dziś</span></button>
