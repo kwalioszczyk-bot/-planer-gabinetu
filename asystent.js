@@ -52,6 +52,26 @@ function findCodes(n,S){
     while((i=n.indexOf(c,i+1))>=0)if(!/[a-z0-9]/.test(n[i-1]||'')&&!/[a-z0-9]/.test(n[i+c.length]||''))out.push({s:i,e:i+c.length,p,code:p.code})});
   return out.sort((a,b)=>a.s-b.s)}
 
+/* ---------- nazwiska: rozpoznaje też odmianę (Kowalskiej, Nowaka) ---------- */
+const CAP=/^[A-ZĄĆĘŁŃÓŚŹŻ]/,TOK=/[a-ząćęłńóśźż]+(?:-[a-ząćęłńóśźż]+)*/gi,ENDS=['','a','i','y','e','u','owi','em','iem','iej','ie','iego','iemu','im','o','om','ej','ego','emu','ow','ami'];
+const wordish=w=>WD.some(r=>new RegExp(`^(?:${r})$`).test(w))||/^(dzis|dzisiaj|jutro|pojutrze|online|sesj\w*|gabinet\w*|terapeutyczn\w*|przyszl\w*|nastepn\w*|nowa|nowy|za|na|do|od|godz\w*|o|w|we|z|ze|i)$/.test(w)||Object.values(RX).some(r=>r.test(w))||TY.some(([r])=>r.test(w));
+function lastOk(w,l){if(w===l)return true;if(l.length<3)return false;let m;
+  if(m=/^(.*(?:sk|ck|dzk))a$/.exec(l))return[m[1]+'a',m[1]+'iej'].includes(w);if(m=/^(.*(?:sk|ck|dzk))i$/.exec(l))return['i','iego','iemu','im'].some(e=>w===m[1]+e);
+  const st=/[aeioy]$/.test(l)?l.slice(0,-1):l;return w.startsWith(st)&&ENDS.includes(w.slice(st.length))}
+const firstOk=(w,f)=>norm(f).split(/\s+/).some(x=>x===w||x.length>2&&w.length>2&&x.slice(0,3)===w.slice(0,3));
+function findNames(raw,names){const T=[...raw.matchAll(TOK)].map(m=>({s:m.index,e:m.index+m[0].length,w:norm(m[0]),cap:CAP.test(m[0])})),out=[];
+  if(!names||!names.length)return out;
+  for(let i=0;i<T.length;i++){const k=T[i];if(wordish(k.w))continue;let c=names.filter(x=>{const l=norm(x.last||x.full).split(' ').pop();return k.w===l||k.cap&&lastOk(k.w,l)});if(!c.length)continue;
+    let a=i,b=i,ok=true;const near=j=>{const n=T[j];return n&&!wordish(n.w)&&/^\s*$/.test(raw.slice(Math.min(n.e,k.e),Math.max(n.s,k.s)))?n:null};
+    const pv=near(i-1),nx=near(i+1),fp=pv?c.filter(x=>x.first&&firstOk(pv.w,x.first)):[],fn=nx?c.filter(x=>x.first&&firstOk(nx.w,x.first)):[];
+    if(fp.length){c=fp;a=i-1}else if(fn.length){c=fn;b=i+1}else if(pv&&pv.cap&&(i-1>0||c.every(x=>x.first)&&!/c$/.test(pv.w))||nx&&nx.cap)ok=false;
+    if(!ok)continue;while(a>0&&c.length===1&&c[0].first.includes(' ')&&T[a-1]&&firstOk(T[a-1].w,c[0].first))a--;
+    const u=c.length>1?c.filter(x=>k.w===norm(x.last||x.full)):c,z=u.length===1?u:c;
+    out.push(z.length===1?{s:T[a].s,e:T[b].e,p:z[0].p,code:z[0].p.code}:{s:T[a].s,e:T[b].e,p:null,amb:z,code:raw.slice(T[a].s,T[b].e)});i=b}
+  return out}
+/* nazwiska zapisanych osób zamienia na kody (tytuły wysyłane do Kalendarza Google) */
+function coded(text,names){let o=text;findNames(text,names).sort((a,b)=>b.s-a.s).forEach(x=>{o=o.slice(0,x.s)+(x.p?x.code:'pacjent')+o.slice(x.e)});return o}
+
 /* ---------- zamiar ---------- */
 const RX={nb:/\b(nie przysz\w+|nieobecn\w*|nie bylo|nie stawil\w*)/,cancel:/\b(odwol\w*|rezygnuj\w*)/,move:/\b(przeloz\w*|przeniesc|przenies|przenosz\w*|przesun\w*|przesuwa\w*)/,
   paid:/\b(oplac\w*|zaplac\w*|zaplat\w*)/,done:/\b(odbyl\w*|odbyta|byla sesja)/,desc:/\b(opisac|opisz|opis|dopisac|uzupelnic)\b/,
@@ -65,10 +85,10 @@ function split(text){const out=[];const r=/[,;\n]+|(?<!godz|ul|dr|mgr|nr)\.(?:\s
 
 /* parse → {items,marks}. item.run(S) wykonuje zmianę i zwraca funkcję cofającą. */
 function parse(text,S,env){
-  const t0=env.today,now=env.now||'00:00',items=[],marks=[];let carry=[],last=null,lastSess=null;
+  const t0=env.today,now=env.now||'00:00',items=[],marks=[],NM=env.names||[],L=p=>env.label?env.label(p):p.code,fresh=new Map(),SH=x=>env.show?env.show(x):x;let carry=[],last=null,lastSess=null;
   const blank=(n,l)=>{let a=n;l.forEach(x=>a=a.slice(0,x.s)+'·'.repeat(x.e-x.s)+a.slice(x.e));return a};
   for(const[s0,e0]of split(text)){
-    const raw=text.slice(s0,e0),n=norm(raw),codes=findCodes(n,S),b=blank(n,codes),dates=findDates(b,t0),time=findTime(b,dates);
+    const raw=text.slice(s0,e0),n=norm(raw),cd=findCodes(n,S),codes=cd.concat(findNames(raw,NM).filter(x=>!cd.some(c=>c.s<x.e&&c.e>x.s))).sort((a,b)=>a.s-b.s),b=blank(n,codes),dates=findDates(b,t0),time=findTime(b,dates);
     const hit=k=>{const m=RX[k].exec(b);if(m)hits.push({s:m.index,e:m.index+m[0].length});return!!m},hits=[];
     const f={nb:hit('nb'),cancel:hit('cancel'),move:hit('move'),paid:hit('paid'),done:hit('done')};
     if(f.nb||f.cancel)f.done=false;
@@ -77,6 +97,10 @@ function parse(text,S,env){
     if(codes.length&&!dates.length&&!time&&!status&&!f.move&&/^[·\s]*(i[·\s]*)*$/.test(b)){carry=carry.concat(codes);codes.forEach(c=>marks.push([s0+c.s,s0+c.e]));continue}
     if(carry.length){who=carry.concat(codes);carry=[]}
     if(!who.length&&(status||f.move)&&raw.split(/\s+/).length<=4&&last)who=last;
+    /* nieznane imię i nazwisko + termin → nowy pacjent */
+    if(!who.length&&env.nextCode&&(dates.length||time)&&!status&&!f.move&&!desc&&!RX.task.test(b)){const rest=[...raw.matchAll(TOK)].map(m=>({s:m.index,e:m.index+m[0].length,t:m[0]})).filter(x=>![...dates,...(time?[time]:[])].some(d=>d.s<x.e&&d.e>x.s)&&!wordish(norm(x.t)));
+      if(rest.length>1&&rest.length<4&&rest.every(x=>CAP.test(x.t)&&x.t.length>1)&&/^\s*$/.test(raw.slice(rest[0].e,rest[1].s))){const name=rest.map(x=>x.t).join(' '),k=norm(name);if(!fresh.has(k))fresh.set(k,env.nextCode.replace(/\d+$/,m=>String(+m+fresh.size).padStart(m.length,'0')));
+        codes.push({s:rest[0].s,e:rest[rest.length-1].e,p:null,name,code:fresh.get(k)});who=codes}}
     const key=raw.toLowerCase(),put=o=>items.push(Object.assign({key:key+'#'+items.filter(x=>x.key.startsWith(key+'#')).length,ok:true},o));
     [...codes,...dates,...(time?[time]:[]),...hits].forEach(x=>marks.push([s0+x.s,s0+x.e]));
     if(who.length)last=who;
@@ -86,54 +110,55 @@ function parse(text,S,env){
     /* „opisać sesję P-007” – zadanie, nawet gdy pada kod */
     const taskish=!!desc||RX.task.test(b);
     if(who.length&&!taskish&&(status||f.move)){
-      for(const c of who){const p=c.p;if(!p){put({kind:'x',ok:false,area:'Nie znam tego kodu',title:c.code,sub:'Sprawdź kod albo najpierw umów sesję.'});continue}
+      for(const c of who){if(c.amb){put({kind:'x',ok:false,area:'Która osoba?',title:c.code,sub:c.amb.map(x=>`${x.full} (${x.p.code})`).join(', ')+'. Dopisz imię albo kod.'});continue}const p=c.p;if(!p){put({kind:'x',ok:false,area:'Nie znam tego kodu',title:c.code,sub:'Sprawdź kod albo najpierw umów sesję.'});continue}
         const all=S.sessions.filter(x=>x.patientId===p.id).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
         const planned=all.filter(x=>x.status==='zaplanowana'),dd=(f.move?src&&src.d:d&&d.d);let x;
         if(dd)x=all.find(q=>q.date===dd&&(!time||f.move||q.time===time.t)&&!cancelled(q))||null;
         else if(lastSess&&lastSess.patientId===p.id&&!codes.length)x=lastSess;
         else if(f.cancel||f.move)x=planned.find(q=>q.date+q.time>=t0+now)||planned.filter(q=>q.date>=add(t0,-7)).pop();
         else{const past=all.filter(q=>q.date<=t0&&!cancelled(q));x=(f.paid&&!f.done?past.filter(q=>!q.paid):f.nb||f.done?past.filter(q=>q.status==='zaplanowana'):past).pop()||past[past.length-1]}
-        if(!x){put({kind:'x',ok:false,area:'Nie ma takiej sesji',title:p.code+(dd?' · '+day(dd,t0):''),sub:f.move||f.cancel?'Ten kod nie ma zaplanowanej sesji w tym terminie.':'Nie widzę sesji, której to dotyczy.'});continue}
+        if(!x){put({kind:'x',ok:false,area:'Nie ma takiej sesji',title:L(p)+(dd?' · '+day(dd,t0):''),sub:f.move||f.cancel?'Ten kod nie ma zaplanowanej sesji w tym terminie.':'Nie widzę sesji, której to dotyczy.'});continue}
         lastSess=x;let patch={},kind,area,title,sub;
         if(f.move){const nt=time?time.t:x.time,nd=(dates.length&&!(dates.length===1&&d.from)?when(nt):null)||x.date;
-          if(nd===x.date&&nt===x.time){put({kind:'x',ok:false,area:'Na kiedy przełożyć?',title:p.code,sub:'Dopisz dzień albo godzinę.'});continue}
-          patch={date:nd,time:nt};kind='move';area='Nowy termin';title=`${p.code} · ${day(nd,t0)}, ${nt}`;sub=`Było: ${day(x.date,t0)}, ${x.time}`}
+          if(nd===x.date&&nt===x.time){put({kind:'x',ok:false,area:'Na kiedy przełożyć?',title:L(p),sub:'Dopisz dzień albo godzinę.'});continue}
+          patch={date:nd,time:nt};kind='move';area='Nowy termin';title=`${L(p)} · ${day(nd,t0)}, ${nt}`;sub=`Było: ${day(x.date,t0)}, ${x.time}`}
         else{if(f.nb)patch.status='nieobecnosc';else if(f.cancel)patch.status=/odwołuję|odwołałam|odwołałem|odwołam|przeze mnie/i.test(raw)?'odw-ja':'odw-pacjent';else if(f.done)patch.status='odbyta';
           if(f.paid)patch.paid=true;
-          kind=f.cancel||f.nb?'cancel':f.done?'done':'paid';area=kind==='cancel'?'Sesje':kind==='done'?'Sesje':'Płatności';title=`${p.code} · ${day(x.date,t0)}, ${x.time}`;
+          kind=f.cancel||f.nb?'cancel':f.done?'done':'paid';area=kind==='cancel'?'Sesje':kind==='done'?'Sesje':'Płatności';title=`${L(p)} · ${day(x.date,t0)}, ${x.time}`;
           sub=[patch.status&&ST[patch.status],f.paid&&'opłacona'].filter(Boolean).join(', ')}
-        const id=x.id;put({kind,area,title,sub,warn:f.move?clash(S,patch.date,patch.time,x.dur,id):'',run(Z){const y=Z.sessions.find(q=>q.id===id);if(!y)return()=>{};const old={};for(const k in patch)old[k]=y[k];Object.assign(y,patch);
+        const id=x.id;put({kind,area,title,sub,warn:f.move?clash(S,patch.date,patch.time,x.dur,id,L):'',run(Z){const y=Z.sessions.find(q=>q.id===id);if(!y)return()=>{};const old={};for(const k in patch)old[k]=y[k];Object.assign(y,patch);
           return{changed:y,undo(){Object.assign(y,old)}}}})}
       continue}
 
     if(who.length&&!taskish&&(d||time)){           /* nowa sesja */
-      for(const c of who){const p=c.p,hist=p?S.sessions.filter(x=>x.patientId===p.id).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)):[];
+      for(const c of who){if(c.amb){put({kind:'x',ok:false,area:'Która osoba?',title:c.code,sub:c.amb.map(x=>`${x.full} (${x.p.code})`).join(', ')+'. Dopisz imię albo kod.'});continue}const p=c.p,hist=p?S.sessions.filter(x=>x.patientId===p.id).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)):[];
         const tm=time?time.t:hist[0]&&hist[0].time,ty=(TY.find(([r])=>r.test(b))||[0,'Sesja terapeutyczna'])[1];
-        if(!tm){put({kind:'x',ok:false,area:'O której?',title:c.code+(d?' · '+day(d.d,t0):''),sub:'Dopisz godzinę, np. 16:00.'});continue}
+        if(!tm){put({kind:'x',ok:false,area:'O której?',title:(p?L(p):c.name||c.code)+(d?' · '+day(d.d,t0):''),sub:'Dopisz godzinę, np. 16:00.'});continue}
         const dt=d?when(tm):tm>now?t0:add(t0,1),du=env.dur||50,modes=env.modes||['Gabinet','Online'];
         const mode=/\bonline\b/.test(b)?modes.find(m=>/online/i.test(m))||'Online':(p&&p.mode)||modes[0],code=c.code,pid=p&&p.id;
-        put({kind:'session',area:'Kalendarz',title:`${code} · ${day(dt,t0)}, ${tm}`,sub:`${ty}, ${du} min, ${mode}${time?'':' · godzina jak ostatnio'}${p?'':' · założę nową kartę'}`,warn:clash(S,dt,tm,du),
-          run(Z){let q=pid?Z.patients.find(x=>x.id===pid):Z.patients.find(x=>x.code===code),mk=null;if(!q){q=env.mkPatient?env.mkPatient(Z,code):{id:uid(),code};if(!Z.patients.includes(q))Z.patients.push(q);mk=q}
+        put({kind:'session',area:'Kalendarz',title:`${p?L(p):c.name||code} · ${day(dt,t0)}, ${tm}`,sub:`${ty}, ${du} min, ${mode}${time?'':' · godzina jak ostatnio'}${p?'':c.name?' · nowy pacjent, kod '+code:' · założę nową kartę'}`,warn:clash(S,dt,tm,du,null,L),
+          run(Z){let q=pid?Z.patients.find(x=>x.id===pid):Z.patients.find(x=>x.code===code),mk=null;if(!q){q=env.mkPatient?env.mkPatient(Z,code,c.name):{id:uid(),code};if(!Z.patients.includes(q))Z.patients.push(q);mk=q}
             const x={id:uid(),patientId:q.id,date:dt,time:tm,dur:du,type:ty,mode,status:'zaplanowana',fee:q.fee||env.fee||0,paid:false,note:'',work:'',homework:'',sketch:'',gcalId:null,gcalDirty:false};Z.sessions.push(x);
-            return{created:x,undo(){Z.sessions=Z.sessions.filter(y=>y!==x);if(mk&&!Z.sessions.some(y=>y.patientId===mk.id))Z.patients=Z.patients.filter(y=>y!==mk)}}}})}
+            return{created:x,undo(){Z.sessions=Z.sessions.filter(y=>y!==x);if(mk&&!Z.sessions.some(y=>y.patientId===mk.id)){Z.patients=Z.patients.filter(y=>y!==mk);env.dropPatient&&env.dropPatient(mk)}}}}})}
       continue}
 
     /* zadanie */
     let title=raw;[...dates,...(time?[time]:[])].sort((a,b)=>b.s-a.s).forEach(x=>title=title.slice(0,x.s)+' '+title.slice(x.e));
     title=title.replace(/\s+/g,' ').trim();
-    codes.forEach(c=>{const o=raw.slice(c.s,c.e);title=title.replace(o,c.code)});
+    const am=codes.find(c=>c.amb);if(am){put({kind:'x',ok:false,area:'Która osoba?',title:am.code,sub:am.amb.map(x=>`${x.full} (${x.p.code})`).join(', ')+'. Dopisz imię albo kod.'});continue}
+    codes.forEach(c=>{const o=raw.slice(c.s,c.e);title=title.replace(o,()=>c.code)});
     if(title.length<3||!/[a-ząćęłńóśźż]{2}/i.test(title))continue;
     title=title[0].toUpperCase()+title.slice(1);
     if(desc)marks.push([s0+desc.index,s0+desc.index+desc[0].length]);
     const dt=d?when(time&&time.t):t0;
     if(time||d&&dt!==t0){const tm=time?time.t:'09:00',ad=!time,dd=!d&&time&&time.t<=now?add(t0,1):dt;
-      put({kind:'task',area:'Zadania',title,sub:day(dd,t0)+(ad?', cały dzień':', '+tm),run(Z){const x={id:uid(),title,date:dd,time:tm,dur:30,note:'',done:false,allDay:ad,icon:'',gcalId:null,gcalDirty:false};(Z.tasks=Z.tasks||[]).push(x);return{created:x,undo(){Z.tasks=Z.tasks.filter(y=>y!==x)}}}})}
-    else put({kind:desc?'note':'task',area:desc?'Do opisania':'Do zrobienia',title,sub:'Lista na dziś, bez godziny',run(Z){const D=Z.days[t0]||(Z.days[t0]={prio:[],energy:0,reflection:'',gratitude:''}),x={t:title,done:false};D.prio.push(x);return{undo(){D.prio=D.prio.filter(y=>y!==x)}}}})
+      put({kind:'task',area:'Zadania',title:SH(title),sub:day(dd,t0)+(ad?', cały dzień':', '+tm),run(Z){const x={id:uid(),title,date:dd,time:tm,dur:30,note:'',done:false,allDay:ad,icon:'',gcalId:null,gcalDirty:false};(Z.tasks=Z.tasks||[]).push(x);return{created:x,undo(){Z.tasks=Z.tasks.filter(y=>y!==x)}}}})}
+    else put({kind:desc?'note':'task',area:desc?'Do opisania':'Do zrobienia',title:SH(title),sub:'Lista na dziś, bez godziny',run(Z){const D=Z.days[t0]||(Z.days[t0]={prio:[],energy:0,reflection:'',gratitude:''}),x={t:title,done:false};D.prio.push(x);return{undo(){D.prio=D.prio.filter(y=>y!==x)}}}})
   }
-  carry.forEach(c=>items.push({key:'c'+c.code+c.s,kind:'x',ok:false,area:'Co zapisać?',title:c.code,sub:'Dopisz termin albo co się wydarzyło.'}));
+  carry.forEach(c=>items.push({key:'c'+c.code+c.s,kind:'x',ok:false,area:'Co zapisać?',title:c.p?L(c.p):c.code,sub:'Dopisz termin albo co się wydarzyło.'}));
   return{items,marks}}
-function clash(S,d,t,du,not){const a=min(t),x=S.sessions.find(q=>q.id!==not&&q.date===d&&!cancelled(q)&&min(q.time)<a+du&&min(q.time)+(+q.dur||50)>a);
-  return x?`O tej porze jest już ${(S.patients.find(p=>p.id===x.patientId)||{}).code||'inna sesja'}`:''}
+function clash(S,d,t,du,not,L){const a=min(t),x=S.sessions.find(q=>q.id!==not&&q.date===d&&!cancelled(q)&&min(q.time)<a+du&&min(q.time)+(+q.dur||50)>a);
+  return x?`O tej porze jest już ${(q=>q?L(q):'inna sesja')(S.patients.find(p=>p.id===x.patientId))}`:''}
 function light(S){const D={};for(const k in S.days)D[k]={prio:(S.days[k].prio||[]).slice()};
   return{settings:S.settings,patients:S.patients.map(p=>({id:p.id,code:p.code,mode:p.mode,fee:p.fee})),sessions:S.sessions.map(({id,patientId,date,time,dur,status,paid,note})=>({id,patientId,date,time,dur,status,paid,note:!!note})),tasks:(S.tasks||[]).map(({id,date,time,dur,allDay})=>({id,date,time,dur,allDay})),days:D}}
 function stats(S,env){const t0=env.today,st=S.settings,out=[...Array(7)].map((_,i)=>add(t0,i));
@@ -219,5 +244,5 @@ function mount(host,o){
   ok.onclick=commit;un.onclick=undo;if(ex)ex.onclick=()=>type(typeof o.example==='function'?o.example():o.example);
   ta.value=o.text||'';if(ex)ex.hidden=!!ta.value;size();paint();
   return{type,commit,stop,reset(){done=null;un.hidden=true;ta.value='';cards.innerHTML='';shown=new Map();changed()},destroy(){dead=true;stop()}}}
-window.ASYSTENT={parse,mount,add,ymd,dow,stats};
+window.ASYSTENT={parse,coded,mount,add,ymd,dow,stats};
 })();
